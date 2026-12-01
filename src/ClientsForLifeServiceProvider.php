@@ -109,6 +109,7 @@ class ClientsForLifeServiceProvider extends ServiceProvider
              */
             PlatformCore::registerModule([
                 'key'        => 'clients-for-life', // Eindeutiger Schlüssel
+                'maturity'   => 'beta',
                 'title'      => 'Clients For Life', // Anzeige-Name
                 'group'      => 'dev',
                 'routing'    => config('clients-for-life.routing'),
