@@ -16,6 +16,7 @@ use Platform\ClientsForLife\Enums\ClientsForLifeStatus;
 use Platform\ClientsForLife\Exceptions\ClientsForLifeException;
 use Platform\ClientsForLife\Livewire\Concerns\LinksClientsToNodes;
 use Platform\ClientsForLife\Models\ClientsForLife;
+use Platform\ClientsForLife\Models\ClientsForLifeRelationship;
 use Platform\ClientsForLife\Services\ClientsForLifeService;
 use Platform\Core\Livewire\Concerns\HasPageContext;
 use Platform\Organization\Models\OrganizationEntity;
@@ -28,6 +29,10 @@ class Show extends Component
 
     public bool $showEdit = false;
     public array $form = [];
+
+    public bool $showRelationship = false;
+    public ?int $editingRelationshipId = null;
+    public array $relationshipForm = [];
 
     public function mount(ClientsForLife $clientsForLife): void
     {
@@ -71,6 +76,7 @@ class Show extends Component
         $this->form = [
             'title' => $c->title,
             'description' => $c->description,
+            'owner_user_id' => $c->owner_user_id,
         ];
         $this->resetValidation();
         $this->showEdit = true;
@@ -83,6 +89,7 @@ class Show extends Component
         $this->validate([
             'form.title' => 'required|string|max:255',
             'form.description' => 'nullable|string',
+            'form.owner_user_id' => 'nullable|integer',
         ]);
 
         try {
@@ -95,6 +102,61 @@ class Show extends Component
 
         $this->showEdit = false;
         $this->dispatch('updateSidebar');
+    }
+
+    public function openRelationship(?int $id = null): void
+    {
+        Gate::authorize('update', $this->clientsForLife);
+        $this->editingRelationshipId = $id;
+        $this->relationshipForm = ['internal_user_id' => null, 'customer_name' => '', 'customer_role' => '', 'responsible_user_id' => null, 'notes' => ''];
+        if ($id) {
+            $r = app(ClientsForLifeService::class)->findRelationship($this->clientsForLife, $id);
+            $this->relationshipForm = [
+                'internal_user_id' => $r->internal_user_id,
+                'customer_name' => $r->customer_name,
+                'customer_role' => $r->customer_role,
+                'responsible_user_id' => $r->responsible_user_id,
+                'notes' => $r->notes,
+            ];
+        }
+        $this->resetValidation();
+        $this->showRelationship = true;
+    }
+
+    public function saveRelationship(): void
+    {
+        Gate::authorize('update', $this->clientsForLife);
+
+        $this->validate([
+            'relationshipForm.internal_user_id' => 'required|integer',
+            'relationshipForm.customer_name' => 'required|string|max:255',
+            'relationshipForm.customer_role' => 'nullable|string|max:255',
+            'relationshipForm.responsible_user_id' => 'nullable|integer',
+            'relationshipForm.notes' => 'nullable|string',
+        ]);
+
+        $service = app(ClientsForLifeService::class);
+        try {
+            if ($this->editingRelationshipId) {
+                $service->updateRelationship($service->findRelationship($this->clientsForLife, $this->editingRelationshipId), $this->relationshipForm);
+            } else {
+                $service->addRelationship($this->clientsForLife, $this->relationshipForm);
+            }
+        } catch (ClientsForLifeException $e) {
+            $this->addError('relationshipForm.customer_name', $e->getMessage());
+
+            return;
+        }
+
+        $this->showRelationship = false;
+    }
+
+    public function removeRelationship(int $id): void
+    {
+        Gate::authorize('update', $this->clientsForLife);
+
+        $service = app(ClientsForLifeService::class);
+        $service->removeRelationship($service->findRelationship($this->clientsForLife, $id));
     }
 
     public function activate(): void
@@ -147,6 +209,8 @@ class Show extends Component
         return view('clients-for-life::livewire.show', [
             'client' => $client->loadMissing(['owner:id,name', 'responsibleAgent:id,name', 'template:id,name']),
             'nodes' => $nodes,
+            'relationships' => app(ClientsForLifeService::class)->listRelationships($client),
+            'teamUsers' => $client->team?->users()->orderBy('name')->get(['users.id', 'users.name']) ?? collect(),
             'linkCandidates' => $this->linkCandidates(),
         ])->layout('platform::layouts.app');
     }

@@ -8,6 +8,7 @@ use Platform\ClientsForLife\Enums\ClientsForLifeStatus;
 use Platform\ClientsForLife\Events\ClientsForLifeLinkChanged;
 use Platform\ClientsForLife\Exceptions\ClientsForLifeException;
 use Platform\ClientsForLife\Models\ClientsForLife;
+use Platform\ClientsForLife\Models\ClientsForLifeRelationship;
 use Platform\ClientsForLife\Models\ClientsForLifeTemplate;
 use Platform\Core\Models\Team;
 use Platform\Core\Models\User;
@@ -203,6 +204,75 @@ class ClientsForLifeService
         EntityDimensionBridge::flush();
 
         ClientsForLifeLinkChanged::dispatch($client, ClientsForLifeLinkChanged::RELINKED, $newEntityId, $previous);
+    }
+
+    // ── Beziehungsnetz ───────────────────────────────────────────
+
+    /** @return Collection<int,ClientsForLifeRelationship> */
+    public function listRelationships(ClientsForLife $client): Collection
+    {
+        return $client->relationships()->with(['internalUser:id,name', 'responsible:id,name'])->orderBy('customer_name')->get();
+    }
+
+    public function findRelationship(ClientsForLife $client, int $id): ClientsForLifeRelationship
+    {
+        return $client->relationships()->find($id) ?? throw new ClientsForLifeException('Beziehung nicht gefunden.', 'NOT_FOUND');
+    }
+
+    /** @param array<string,mixed> $data internal_user_id + customer_name (Pflicht), customer_role, customer_contact_id, responsible_user_id (Default: internal_user_id), notes */
+    public function addRelationship(ClientsForLife $client, array $data): ClientsForLifeRelationship
+    {
+        $attrs = $this->validatedRelationship($data, $client->team_id, true);
+        $attrs['responsible_user_id'] = $attrs['responsible_user_id'] ?? $attrs['internal_user_id'];
+
+        return $client->relationships()->create($attrs)->refresh();
+    }
+
+    /** @param array<string,mixed> $data nur gesetzte Schlüssel werden geändert */
+    public function updateRelationship(ClientsForLifeRelationship $relationship, array $data): ClientsForLifeRelationship
+    {
+        $relationship->fill($this->validatedRelationship($data, $relationship->client->team_id, false))->save();
+
+        return $relationship->refresh();
+    }
+
+    public function removeRelationship(ClientsForLifeRelationship $relationship): void
+    {
+        $relationship->delete();
+    }
+
+    /** @return array<string,mixed> */
+    private function validatedRelationship(array $data, int $teamId, bool $creating): array
+    {
+        $out = [];
+        foreach (['internal_user_id', 'customer_name', 'customer_role', 'customer_contact_id', 'responsible_user_id', 'notes'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $out[$field] = $data[$field] === '' ? null : $data[$field];
+            }
+        }
+
+        if (($creating || array_key_exists('internal_user_id', $out)) && empty($out['internal_user_id'])) {
+            throw new ClientsForLifeException('internal_user_id (Person bei uns) ist erforderlich.');
+        }
+        if ($creating || array_key_exists('customer_name', $out)) {
+            $name = trim((string) ($out['customer_name'] ?? ''));
+            if ($name === '') {
+                throw new ClientsForLifeException('customer_name (Person beim Kunden) ist erforderlich.');
+            }
+            $out['customer_name'] = $name;
+        }
+
+        foreach (['internal_user_id', 'responsible_user_id'] as $field) {
+            if (! empty($out[$field])) {
+                $user = User::find((int) $out[$field]);
+                if (! $user || ! $user->teams()->where('teams.id', $teamId)->exists()) {
+                    throw new ClientsForLifeException("{$field} ist kein Mitglied des Teams.");
+                }
+                $out[$field] = $user->id;
+            }
+        }
+
+        return $out;
     }
 
     // ── Vorlagen ─────────────────────────────────────────────────
