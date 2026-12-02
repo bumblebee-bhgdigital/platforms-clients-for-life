@@ -95,9 +95,39 @@
             <x-nx-property-row icon="heroicon-o-cpu-chip" label="Verantwortlicher Agent">{{ $client->responsibleAgent?->name ?? '–' }}</x-nx-property-row>
         </x-nx-card>
 
-        {{-- Platzhalter-Bereiche (folgen in eigenen Boards) --}}
-        <x-nx-section icon="heroicon-o-share" title="Beziehungsnetz" description="Ansprechpartner und Beziehungen beim Kunden.">
-            <x-nx-card><x-nx-empty icon="heroicon-o-share">Noch kein Beziehungsnetz — dieser Bereich folgt in einem eigenen Board.</x-nx-empty></x-nx-card>
+        {{-- Beziehungsnetz: wer bei uns mit wem beim Kunden in Beziehung steht --}}
+        <x-nx-section icon="heroicon-o-share" title="Beziehungsnetz" description="Wer bei uns mit wem beim Kunden in Beziehung steht — mit Verantwortlichem je Beziehung.">
+            <x-nx-card flush>
+                @forelse($relationships as $rel)
+                    <div wire:key="rel-{{ $rel->id }}" class="group flex items-center gap-3 border-b border-[color:var(--nx-line)] px-4 py-3 last:border-b-0">
+                        <div class="min-w-0 flex-1 text-sm">
+                            <div class="truncate text-[color:var(--nx-text)]">
+                                {{ $rel->internalUser?->name ?? '–' }}
+                                <span class="text-[color:var(--nx-muted)]">↔</span>
+                                {{ $rel->customer_name }}
+                                @if($rel->customer_role)<span class="text-xs text-[color:var(--nx-muted)]">({{ $rel->customer_role }})</span>@endif
+                            </div>
+                            <div class="text-xs text-[color:var(--nx-muted)]">
+                                Verantwortlich: {{ $rel->responsible?->name ?? '–' }}
+                                @if($rel->notes) · {{ \Illuminate\Support\Str::limit($rel->notes, 80) }}@endif
+                            </div>
+                        </div>
+                        @can('update', $client)
+                            <div class="flex gap-2 opacity-0 group-hover:opacity-100">
+                                <button type="button" wire:click="openRelationship({{ $rel->id }})" class="text-xs text-[color:var(--nx-muted)] hover:text-[color:var(--nx-text)] underline">Bearbeiten</button>
+                                <button type="button" wire:click="removeRelationship({{ $rel->id }})" wire:confirm="Beziehung entfernen?" class="text-xs text-[color:var(--nx-muted)] hover:text-[color:var(--nx-danger)] underline">Entfernen</button>
+                            </div>
+                        @endcan
+                    </div>
+                @empty
+                    <x-nx-empty icon="heroicon-o-share">Noch keine Beziehungen erfasst.</x-nx-empty>
+                @endforelse
+            </x-nx-card>
+            @can('update', $client)
+                <div class="mt-2">
+                    <x-nx-button variant="secondary" size="sm" wire:click="openRelationship">Beziehung hinzufügen</x-nx-button>
+                </div>
+            @endcan
         </x-nx-section>
 
         <x-nx-section icon="heroicon-o-chat-bubble-left-right" title="Touchpoints" description="Geplante und erfolgte Kontaktpunkte mit dem Kunden.">
@@ -119,11 +149,48 @@
         <div class="space-y-4">
             <x-nx-input-text name="form.title" label="Titel" wire:model="form.title" required />
             <x-nx-input-textarea name="form.description" label="Beschreibung" wire:model="form.description" rows="3" />
+            <div>
+                <label class="mb-1 block text-sm text-[color:var(--nx-text)]">Verantwortlich</label>
+                <select wire:model="form.owner_user_id" class="w-full rounded border border-[color:var(--nx-line)] bg-transparent px-2 py-1.5 text-sm text-[color:var(--nx-text)]">
+                    <option value="">–</option>
+                    @foreach($teamUsers as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach
+                </select>
+            </div>
         </div>
         <x-slot name="footer">
             <div class="flex justify-end gap-3">
                 <x-nx-button variant="ghost" wire:click="$set('showEdit', false)">Abbrechen</x-nx-button>
                 <x-nx-button variant="primary" wire:click="save">Speichern</x-nx-button>
+            </div>
+        </x-slot>
+    </x-nx-modal>
+    {{-- Beziehung anlegen/bearbeiten --}}
+    <x-nx-modal wire:model="showRelationship" size="md">
+        <x-slot name="header">{{ $editingRelationshipId ? 'Beziehung bearbeiten' : 'Beziehung hinzufügen' }}</x-slot>
+        <div class="space-y-4">
+            <div>
+                <label class="mb-1 block text-sm text-[color:var(--nx-text)]">Person bei uns</label>
+                <select wire:model="relationshipForm.internal_user_id" class="w-full rounded border border-[color:var(--nx-line)] bg-transparent px-2 py-1.5 text-sm text-[color:var(--nx-text)]">
+                    <option value="">–</option>
+                    @foreach($teamUsers as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach
+                </select>
+                @error('relationshipForm.internal_user_id')<p class="mt-1 text-xs text-[color:var(--nx-danger)]">{{ $message }}</p>@enderror
+            </div>
+            <x-nx-input-text name="relationshipForm.customer_name" label="Person beim Kunden" wire:model="relationshipForm.customer_name" required />
+            <x-nx-input-text name="relationshipForm.customer_role" label="Rolle beim Kunden" wire:model="relationshipForm.customer_role" />
+            <div>
+                <label class="mb-1 block text-sm text-[color:var(--nx-text)]">Verantwortlich für die Beziehung</label>
+                <select wire:model="relationshipForm.responsible_user_id" class="w-full rounded border border-[color:var(--nx-line)] bg-transparent px-2 py-1.5 text-sm text-[color:var(--nx-text)]">
+                    <option value="">Wie „Person bei uns“</option>
+                    @foreach($teamUsers as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach
+                </select>
+            </div>
+            <x-nx-input-textarea name="relationshipForm.notes" label="Notizen" wire:model="relationshipForm.notes" rows="2" />
+        </div>
+        <x-slot name="footer">
+            <div class="flex justify-end gap-3">
+                <x-nx-button variant="ghost" wire:click="$set('showRelationship', false)">Abbrechen</x-nx-button>
+                <x-nx-button variant="primary" wire:click="saveRelationship">Speichern</x-nx-button>
             </div>
         </x-slot>
     </x-nx-modal>

@@ -5,6 +5,7 @@ namespace Platform\ClientsForLife\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Platform\ClientsForLife\Enums\ClientsForLifeStatus;
 use Platform\Core\Contracts\HasDisplayName;
@@ -88,6 +89,11 @@ class ClientsForLife extends Model implements HasDisplayName
     public function creator(): BelongsTo
     {
         return $this->belongsTo(\Platform\Core\Models\User::class, 'created_by_user_id');
+    }
+
+    public function relationships(): HasMany
+    {
+        return $this->hasMany(ClientsForLifeRelationship::class, 'clients_for_life_id');
     }
 
     /**

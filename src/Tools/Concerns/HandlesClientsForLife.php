@@ -124,6 +124,56 @@ trait HandlesClientsForLife
         ];
     }
 
+
+    /** @return array<string,mixed> */
+    protected function relationshipToArray(\Platform\ClientsForLife\Models\ClientsForLifeRelationship $r): array
+    {
+        return [
+            'id' => $r->id,
+            'uuid' => $r->uuid,
+            'clients_for_life_id' => $r->clients_for_life_id,
+            'internal_user_id' => $r->internal_user_id,
+            'internal_user_name' => $r->internalUser?->name,
+            'customer_name' => $r->customer_name,
+            'customer_role' => $r->customer_role,
+            'customer_contact_id' => $r->customer_contact_id,
+            'responsible_user_id' => $r->responsible_user_id,
+            'responsible_user_name' => $r->responsible?->name,
+            'notes' => $r->notes,
+        ];
+    }
+
+    /** Instanz im Team laden + 'view'/'update' prüfen. @return array{client: ClientsForLife|null, error: ToolResult|null} */
+    protected function loadClientFor(array $arguments, ToolContext $context, string $ability): array
+    {
+        ['team' => $team, 'error' => $error] = $this->resolveTeam($arguments, $context);
+        if ($error) {
+            return ['client' => null, 'error' => $error];
+        }
+        if (empty($arguments['clients_for_life_id'])) {
+            return ['client' => null, 'error' => ToolResult::error('VALIDATION_ERROR', 'clients_for_life_id ist erforderlich.')];
+        }
+        $client = ClientsForLife::query()->where('team_id', $team->id)->find((int) $arguments['clients_for_life_id']);
+        if (! $client) {
+            return ['client' => null, 'error' => ToolResult::error('NOT_FOUND', 'Clients-for-Life-Instanz nicht gefunden.')];
+        }
+
+        return ['client' => $client, 'error' => $this->authorizeModel($context, $ability, $client)];
+    }
+
+    /** Schema-Properties der Beziehung (POST/PUT). */
+    protected function relationshipFieldSchema(): array
+    {
+        return [
+            'internal_user_id' => ['type' => 'integer', 'description' => 'Person bei uns (User-ID, Mitglied des Teams).'],
+            'customer_name' => ['type' => 'string', 'description' => 'Person beim Kunden (Name).'],
+            'customer_role' => ['type' => 'string', 'description' => 'Rolle der Kundenperson (z. B. Geschäftsführung, Einkauf).'],
+            'customer_contact_id' => ['type' => 'integer', 'description' => 'Optional: ID eines CRM-Kontakts (lose Referenz).'],
+            'responsible_user_id' => ['type' => 'integer', 'description' => 'Verantwortlicher für die Beziehung (User-ID). Default beim Anlegen: internal_user_id.'],
+            'notes' => ['type' => 'string', 'description' => 'Notizen zur Beziehung.'],
+        ];
+    }
+
     /** @return array<string,mixed> */
     protected function toolMetadata(string $category, array $tags, bool $readOnly, string $risk, bool $idempotent): array
     {
