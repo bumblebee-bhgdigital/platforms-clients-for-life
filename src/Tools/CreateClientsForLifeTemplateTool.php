@@ -23,7 +23,7 @@ class CreateClientsForLifeTemplateTool implements ToolContract, ToolMetadataCont
 
     public function getDescription(): string
     {
-        return 'POST /clients-for-life/templates - Legt eine Vorlage für Clients-for-Life-Instanzen an (z. B. "Standard", "Key Account"). Pflicht: name.';
+        return 'POST /clients-for-life/templates - Legt eine Vorlage für Clients-for-Life-Instanzen an (z. B. "Standard", "Key Account"). Pflicht: name. Optional structure (Abschnitte/Felder, siehe Schema); Instanzen aus der Vorlage übernehmen sie als Momentaufnahme.';
     }
 
     public function getSchema(): array
@@ -33,6 +33,7 @@ class CreateClientsForLifeTemplateTool implements ToolContract, ToolMetadataCont
             'properties' => [
                 'name' => ['type' => 'string', 'description' => 'Name der Vorlage (ERFORDERLICH).'],
                 'description' => ['type' => 'string', 'description' => 'Beschreibung der Vorlage.'],
+                'structure' => $this->structureSchema(),
                 'team_id' => ['type' => 'integer', 'description' => 'Optional: Team-ID (Default: aktuelles Team).'],
             ],
             'required' => ['name'],

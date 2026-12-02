@@ -10,7 +10,7 @@ use Platform\Core\Contracts\HasDisplayName;
 use Symfony\Component\Uid\UuidV7;
 
 /**
- * @ai.description Vorlage (Template) für Clients-for-Life-Instanzen, z. B. "Standard" oder "Key Account". Grundgerüst: Name + Beschreibung; Struktur-Inhalte (Beziehungsnetz, Touchpoint-Raster, Gesundheitscheck) folgen in eigenen Boards. Vorlagen sind teamweit, nicht an Kunden-Knoten verortet.
+ * @ai.description Vorlage (Template) für Clients-for-Life-Instanzen, z. B. "Standard" oder "Key Account". Name + Beschreibung + Struktur (JSON: sections mit key, label, type, fields) — gibt vor, was eine Kundeninstanz enthält (Verantwortlicher, Beziehungsnetz, Touchpoints, Gesundheitscheck). Vorlagen sind teamweit, nicht an Kunden-Knoten verortet.
  *
  * @property-read string $uuid
  */
@@ -25,11 +25,13 @@ class ClientsForLifeTemplate extends Model implements HasDisplayName
         'team_id',
         'name',
         'description',
+        'structure',
         'created_by_user_id',
     ];
 
     protected $casts = [
         'uuid' => 'string',
+        'structure' => 'array',
     ];
 
     protected static function booted(): void
