@@ -210,6 +210,41 @@ trait HandlesClientsForLife
     }
 
     /** @return array<string,mixed> */
+    protected function healthCheckToArray(\Platform\ClientsForLife\Models\ClientsForLifeHealthCheck $c): array
+    {
+        return [
+            'id' => $c->id,
+            'uuid' => $c->uuid,
+            'clients_for_life_id' => $c->clients_for_life_id,
+            'checked_on' => $c->checked_on?->toDateString(),
+            'result' => $c->result,
+            'result_label' => \Platform\ClientsForLife\Models\ClientsForLifeHealthCheck::RESULTS[$c->result] ?? $c->result,
+            'goal' => $c->goal,
+            'observation' => $c->observation,
+            'obstacle' => $c->obstacle,
+            'local_solution' => $c->local_solution,
+            'system_support' => $c->system_support,
+            'measure_task_id' => $c->measure_task_id,
+            'checked_by_user_id' => $c->checked_by_user_id,
+            'checked_by_user_name' => $c->checkedBy?->name,
+        ];
+    }
+
+    /** Schema-Properties des Gesundheitschecks (POST). */
+    protected function healthCheckFieldSchema(): array
+    {
+        return [
+            'result' => ['type' => 'string', 'enum' => array_keys(\Platform\ClientsForLife\Models\ClientsForLifeHealthCheck::RESULTS), 'description' => 'Ergebnis: ok (in Ordnung) oder attention (auffällig, erzeugt eine Maßnahme als Planner-Aufgabe).'],
+            'checked_on' => ['type' => 'string', 'description' => 'Datum des Checks (YYYY-MM-DD). Default: heute.'],
+            'goal' => ['type' => 'string', 'description' => 'Frage 1: Was wollten wir mit dem Kunden erreichen?'],
+            'observation' => ['type' => 'string', 'description' => 'Frage 2: Was beobachten wir tatsächlich?'],
+            'obstacle' => ['type' => 'string', 'description' => 'Frage 3: Was hindert uns momentan?'],
+            'local_solution' => ['type' => 'string', 'description' => 'Frage 4a: Was können wir selbst lösen?'],
+            'system_support' => ['type' => 'string', 'description' => 'Frage 4b: Wobei brauchen wir das Gesamtsystem?'],
+        ];
+    }
+
+    /** @return array<string,mixed> */
     protected function toolMetadata(string $category, array $tags, bool $readOnly, string $risk, bool $idempotent): array
     {
         return [

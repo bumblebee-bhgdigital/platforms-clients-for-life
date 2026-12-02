@@ -38,6 +38,9 @@ class Show extends Component
     public ?int $editingTouchpointId = null;
     public array $touchpointForm = [];
 
+    public bool $showHealthCheck = false;
+    public array $healthCheckForm = [];
+
     public function mount(ClientsForLife $clientsForLife): void
     {
         Gate::authorize('view', $clientsForLife);
@@ -228,6 +231,42 @@ class Show extends Component
         $service->removeTouchpoint($service->findTouchpoint($this->clientsForLife, $id));
     }
 
+    public function openHealthCheck(): void
+    {
+        Gate::authorize('update', $this->clientsForLife);
+        $this->healthCheckForm = ['checked_on' => today()->toDateString(), 'goal' => '', 'observation' => '', 'obstacle' => '', 'local_solution' => '', 'system_support' => '', 'result' => 'ok'];
+        $this->resetValidation();
+        $this->showHealthCheck = true;
+    }
+
+    public function saveHealthCheck(): void
+    {
+        Gate::authorize('update', $this->clientsForLife);
+
+        $this->validate([
+            'healthCheckForm.checked_on' => 'required|date',
+            'healthCheckForm.result' => 'required|string',
+        ]);
+
+        try {
+            app(ClientsForLifeService::class)->addHealthCheck($this->clientsForLife, $this->healthCheckForm, auth()->user());
+        } catch (ClientsForLifeException $e) {
+            $this->addError('healthCheckForm.goal', $e->getMessage());
+
+            return;
+        }
+
+        $this->showHealthCheck = false;
+    }
+
+    public function removeHealthCheck(int $id): void
+    {
+        Gate::authorize('update', $this->clientsForLife);
+
+        $service = app(ClientsForLifeService::class);
+        $service->removeHealthCheck($service->findHealthCheck($this->clientsForLife, $id));
+    }
+
     public function activate(): void
     {
         Gate::authorize('update', $this->clientsForLife);
@@ -281,6 +320,7 @@ class Show extends Component
             'relationships' => app(ClientsForLifeService::class)->listRelationships($client),
             'touchpoints' => ($touchpoints = app(ClientsForLifeService::class)->listTouchpoints($client)),
             'dueTouchpointCount' => $touchpoints->filter(fn ($t) => $t->isDue())->count(),
+            'healthChecks' => app(ClientsForLifeService::class)->listHealthChecks($client),
             'teamUsers' => $client->team?->users()->orderBy('name')->get(['users.id', 'users.name']) ?? collect(),
             'linkCandidates' => $this->linkCandidates(),
         ])->layout('platform::layouts.app');
