@@ -168,8 +168,35 @@
             @endcan
         </x-nx-section>
 
-        <x-nx-section icon="heroicon-o-heart" title="Gesundheitscheck" description="Zustand der Kundenbeziehung, regelmäßig bewertet.">
-            <x-nx-card><x-nx-empty icon="heroicon-o-heart">Noch kein Gesundheitscheck — dieser Bereich folgt in einem eigenen Board.</x-nx-empty></x-nx-card>
+        <x-nx-section icon="heroicon-o-heart" title="Gesundheitscheck" description="Zustand der Kundenbeziehung entlang der vier Fragen, regelmäßig bewertet.">
+            <x-nx-card flush>
+                @forelse($healthChecks as $hc)
+                    <div wire:key="hc-{{ $hc->id }}" class="group border-b border-[color:var(--nx-line)] px-4 py-3 last:border-b-0">
+                        <div class="flex items-center gap-3">
+                            <div class="min-w-0 flex-1 text-sm">
+                                <span class="text-[color:var(--nx-text)]">{{ $hc->checked_on?->format('d.m.Y') }}</span>
+                                <span class="{{ $hc->needsAttention() ? 'text-[color:var(--nx-danger)]' : 'text-[color:var(--nx-muted)]' }}"> · {{ \Platform\ClientsForLife\Models\ClientsForLifeHealthCheck::RESULTS[$hc->result] ?? $hc->result }}</span>
+                                <span class="text-xs text-[color:var(--nx-muted)]"> · {{ $hc->checkedBy?->name ?? '–' }}@if($hc->measure_task_id) · Maßnahme: Aufgabe #{{ $hc->measure_task_id }}@endif</span>
+                            </div>
+                            @can('update', $client)
+                                <button type="button" wire:click="removeHealthCheck({{ $hc->id }})" wire:confirm="Gesundheitscheck entfernen?" class="text-xs text-[color:var(--nx-muted)] opacity-0 group-hover:opacity-100 hover:text-[color:var(--nx-danger)] underline">Entfernen</button>
+                            @endcan
+                        </div>
+                        <dl class="mt-1 space-y-0.5 text-xs text-[color:var(--nx-muted)]">
+                            @foreach(\Platform\ClientsForLife\Models\ClientsForLifeHealthCheck::QUESTIONS as $field => $question)
+                                @if($hc->{$field})<div><dt class="inline">{{ $question }}</dt> <dd class="inline text-[color:var(--nx-text)]">{{ $hc->{$field} }}</dd></div>@endif
+                            @endforeach
+                        </dl>
+                    </div>
+                @empty
+                    <x-nx-empty icon="heroicon-o-heart">Noch kein Gesundheitscheck durchgeführt.</x-nx-empty>
+                @endforelse
+            </x-nx-card>
+            @can('update', $client)
+                <div class="mt-2">
+                    <x-nx-button variant="secondary" size="sm" wire:click="openHealthCheck">Gesundheitscheck durchführen</x-nx-button>
+                </div>
+            @endcan
         </x-nx-section>
 
         <x-nx-section icon="heroicon-o-calendar" title="Jahresmeeting" description="Jährliches Treffen zur Rückschau und Vorausplanung mit dem Kunden.">
@@ -255,6 +282,30 @@
             <div class="flex justify-end gap-3">
                 <x-nx-button variant="ghost" wire:click="$set('showTouchpoint', false)">Abbrechen</x-nx-button>
                 <x-nx-button variant="primary" wire:click="saveTouchpoint">Speichern</x-nx-button>
+            </div>
+        </x-slot>
+    </x-nx-modal>
+    {{-- Gesundheitscheck durchführen --}}
+    <x-nx-modal wire:model="showHealthCheck" size="md">
+        <x-slot name="header">Gesundheitscheck durchführen</x-slot>
+        <div class="space-y-4">
+            <x-nx-input-text name="healthCheckForm.checked_on" type="date" label="Datum" wire:model="healthCheckForm.checked_on" required />
+            @foreach(\Platform\ClientsForLife\Models\ClientsForLifeHealthCheck::QUESTIONS as $field => $question)
+                <x-nx-input-textarea name="healthCheckForm.{{ $field }}" label="{{ $question }}" wire:model="healthCheckForm.{{ $field }}" rows="2" />
+            @endforeach
+            @error('healthCheckForm.goal')<p class="mt-1 text-xs text-[color:var(--nx-danger)]">{{ $message }}</p>@enderror
+            <div>
+                <label class="mb-1 block text-sm text-[color:var(--nx-text)]">Ergebnis</label>
+                <select wire:model="healthCheckForm.result" class="w-full rounded border border-[color:var(--nx-line)] bg-transparent px-2 py-1.5 text-sm text-[color:var(--nx-text)]">
+                    @foreach(\Platform\ClientsForLife\Models\ClientsForLifeHealthCheck::RESULTS as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach
+                </select>
+                <p class="mt-1 text-xs text-[color:var(--nx-muted)]">Bei „Auffällig“ entsteht automatisch eine Maßnahme als Aufgabe für den Verantwortlichen.</p>
+            </div>
+        </div>
+        <x-slot name="footer">
+            <div class="flex justify-end gap-3">
+                <x-nx-button variant="ghost" wire:click="$set('showHealthCheck', false)">Abbrechen</x-nx-button>
+                <x-nx-button variant="primary" wire:click="saveHealthCheck">Speichern</x-nx-button>
             </div>
         </x-slot>
     </x-nx-modal>

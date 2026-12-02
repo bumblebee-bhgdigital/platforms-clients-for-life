@@ -305,6 +305,9 @@ class ClientsForLifeServiceProvider extends ServiceProvider
                 \Platform\ClientsForLife\Tools\UpdateClientsForLifeTouchpointTool::class,
                 \Platform\ClientsForLife\Tools\CompleteClientsForLifeTouchpointTool::class,
                 \Platform\ClientsForLife\Tools\DeleteClientsForLifeTouchpointTool::class,
+                \Platform\ClientsForLife\Tools\ListClientsForLifeHealthChecksTool::class,
+                \Platform\ClientsForLife\Tools\CreateClientsForLifeHealthCheckTool::class,
+                \Platform\ClientsForLife\Tools\DeleteClientsForLifeHealthCheckTool::class,
             ] as $tool) {
                 $registry->register(new $tool());
             }

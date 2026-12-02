@@ -101,6 +101,11 @@ class ClientsForLife extends Model implements HasDisplayName
         return $this->hasMany(ClientsForLifeTouchpoint::class, 'clients_for_life_id');
     }
 
+    public function healthChecks(): HasMany
+    {
+        return $this->hasMany(ClientsForLifeHealthCheck::class, 'clients_for_life_id');
+    }
+
     /**
      * Relationspfade der Kinder (Zeit-Kaskade, vgl. HasChildContextRelations im Planner).
      * Noch keine Kinder – Touchpoints/Gesundheitschecks ergänzen ihre Relationen hier.

@@ -8,6 +8,7 @@ use Platform\ClientsForLife\Enums\ClientsForLifeStatus;
 use Platform\ClientsForLife\Events\ClientsForLifeLinkChanged;
 use Platform\ClientsForLife\Exceptions\ClientsForLifeException;
 use Platform\ClientsForLife\Models\ClientsForLife;
+use Platform\ClientsForLife\Models\ClientsForLifeHealthCheck;
 use Platform\ClientsForLife\Models\ClientsForLifeRelationship;
 use Platform\ClientsForLife\Models\ClientsForLifeTemplate;
 use Platform\ClientsForLife\Models\ClientsForLifeTouchpoint;
@@ -416,6 +417,101 @@ class ClientsForLifeService
         }
 
         return $out;
+    }
+
+    // ── Gesundheitscheck (vier Fragen) ───────────────────────────
+
+    /** @return Collection<int,ClientsForLifeHealthCheck> neueste zuerst (Verlauf) */
+    public function listHealthChecks(ClientsForLife $client): Collection
+    {
+        return $client->healthChecks()->with('checkedBy:id,name')->orderByDesc('checked_on')->orderByDesc('id')->get();
+    }
+
+    public function findHealthCheck(ClientsForLife $client, int $id): ClientsForLifeHealthCheck
+    {
+        return $client->healthChecks()->find($id) ?? throw new ClientsForLifeException('Gesundheitscheck nicht gefunden.', 'NOT_FOUND');
+    }
+
+    /**
+     * Gesundheitscheck durchführen und speichern. Bei result=attention entsteht eine Maßnahme als
+     * Planner-Aufgabe (Verantwortlicher der Instanz), sofern das Planner-Modul geladen ist.
+     *
+     * @param  array<string,mixed> $data result (ok|attention, Pflicht), goal, observation, obstacle, local_solution, system_support, checked_on (Default heute)
+     * @return array{check: ClientsForLifeHealthCheck, measure_task_id: int|null}
+     */
+    public function addHealthCheck(ClientsForLife $client, array $data, ?User $by = null): array
+    {
+        $attrs = [];
+        foreach (array_keys(ClientsForLifeHealthCheck::QUESTIONS) as $field) {
+            $value = isset($data[$field]) ? trim((string) $data[$field]) : '';
+            $attrs[$field] = $value === '' ? null : $value;
+        }
+
+        $attrs['result'] = $data['result'] ?? null;
+        if (! array_key_exists((string) $attrs['result'], ClientsForLifeHealthCheck::RESULTS)) {
+            throw new ClientsForLifeException('result ist erforderlich. Erlaubt: ' . implode(', ', array_keys(ClientsForLifeHealthCheck::RESULTS)) . '.');
+        }
+        if (! array_filter(array_intersect_key($attrs, ClientsForLifeHealthCheck::QUESTIONS))) {
+            throw new ClientsForLifeException('Mindestens eine der vier Fragen muss beantwortet sein.');
+        }
+
+        try {
+            $attrs['checked_on'] = \Illuminate\Support\Carbon::parse((string) ($data['checked_on'] ?? today()))->toDateString();
+        } catch (\Throwable) {
+            throw new ClientsForLifeException('checked_on ungültig (Datum, z. B. 2026-12-02).');
+        }
+        $attrs['checked_by_user_id'] = $by?->id;
+
+        return DB::transaction(function () use ($client, $attrs, $by) {
+            $check = $client->healthChecks()->create($attrs);
+            if ($check->needsAttention()) {
+                $taskId = $this->createMeasureTask($client, $check, $by);
+                if ($taskId) {
+                    $check->update(['measure_task_id' => $taskId]);
+                }
+            }
+
+            return ['check' => $check->refresh(), 'measure_task_id' => $check->measure_task_id];
+        });
+    }
+
+    public function removeHealthCheck(ClientsForLifeHealthCheck $check): void
+    {
+        $check->delete();
+    }
+
+    /** Maßnahme zur Auffälligkeit als Planner-Aufgabe; ohne Planner-Modul (oder bei Fehler) entsteht keine, der Check bleibt gespeichert. */
+    private function createMeasureTask(ClientsForLife $client, ClientsForLifeHealthCheck $check, ?User $by): ?int
+    {
+        if (! class_exists(\Platform\Planner\Models\PlannerTask::class)) {
+            return null;
+        }
+
+        try {
+            $lines = [];
+            foreach (ClientsForLifeHealthCheck::QUESTIONS as $field => $label) {
+                if ($check->{$field}) {
+                    $lines[] = "{$label}\n{$check->{$field}}";
+                }
+            }
+            $assignee = $client->owner_user_id ?? $by?->id;
+
+            $task = new \Platform\Planner\Models\PlannerTask([
+                'title' => "Gesundheitscheck {$client->title}: Maßnahme",
+                'description' => "Auffälligkeit im Gesundheitscheck vom {$check->checked_on->format('d.m.Y')} (Clients for Life #{$client->id}).\n\n" . implode("\n\n", $lines),
+                'team_id' => $client->team_id,
+                'user_id' => $by?->id ?? $assignee,
+                'user_in_charge_id' => $assignee,
+                'due_date' => today()->addDays(14)->toDateString(),
+            ]);
+            $task->save();
+
+            return $task->id;
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('ClientsForLife: Maßnahme zum Gesundheitscheck nicht angelegt', ['client' => $client->id, 'error' => $e->getMessage()]);
+
+            return null;
+        }
     }
 
     // ── Vorlagen ─────────────────────────────────────────────────
