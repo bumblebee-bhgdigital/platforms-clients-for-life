@@ -174,6 +174,41 @@ trait HandlesClientsForLife
         ];
     }
 
+
+    /** @return array<string,mixed> */
+    protected function touchpointToArray(\Platform\ClientsForLife\Models\ClientsForLifeTouchpoint $t): array
+    {
+        return [
+            'id' => $t->id,
+            'uuid' => $t->uuid,
+            'clients_for_life_id' => $t->clients_for_life_id,
+            'type' => $t->type,
+            'type_label' => \Platform\ClientsForLife\Models\ClientsForLifeTouchpoint::TYPES[$t->type] ?? $t->type,
+            'title' => $t->title,
+            'scheduled_on' => $t->scheduled_on?->toDateString(),
+            'done_at' => $t->done_at?->toIso8601String(),
+            'is_done' => $t->isDone(),
+            'is_due' => $t->isDue(),
+            'recurrence_months' => $t->recurrence_months,
+            'responsible_user_id' => $t->responsible_user_id,
+            'responsible_user_name' => $t->responsible?->name,
+            'notes' => $t->notes,
+        ];
+    }
+
+    /** Schema-Properties des Touchpoints (POST/PUT). */
+    protected function touchpointFieldSchema(): array
+    {
+        return [
+            'type' => ['type' => 'string', 'enum' => array_keys(\Platform\ClientsForLife\Models\ClientsForLifeTouchpoint::TYPES), 'description' => 'Art: annual_meeting (Jahresmeeting, Default jährlich wiederkehrend), early_warning_visit (Frühwarnbesuch), call, visit, other (Default).'],
+            'title' => ['type' => 'string', 'description' => 'Titel des Touchpoints.'],
+            'scheduled_on' => ['type' => 'string', 'description' => 'Termin (Datum YYYY-MM-DD).'],
+            'recurrence_months' => ['type' => 'integer', 'description' => 'Optional: wiederkehrend alle N Monate (Jahresmeeting: 12). Beim Erledigen entsteht der nächste Termin automatisch.'],
+            'responsible_user_id' => ['type' => 'integer', 'description' => 'Verantwortlicher (User-ID, Teammitglied). Default beim Anlegen: Verantwortlicher der Instanz.'],
+            'notes' => ['type' => 'string', 'description' => 'Notizen.'],
+        ];
+    }
+
     /** @return array<string,mixed> */
     protected function toolMetadata(string $category, array $tags, bool $readOnly, string $risk, bool $idempotent): array
     {

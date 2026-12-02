@@ -130,8 +130,42 @@
             @endcan
         </x-nx-section>
 
+        {{-- Touchpoints: geplante und erfolgte Kontaktpunkte (Jahresmeeting wiederkehrend) --}}
         <x-nx-section icon="heroicon-o-chat-bubble-left-right" title="Touchpoints" description="Geplante und erfolgte Kontaktpunkte mit dem Kunden.">
-            <x-nx-card><x-nx-empty icon="heroicon-o-chat-bubble-left-right">Noch keine Touchpoints — dieser Bereich folgt in einem eigenen Board.</x-nx-empty></x-nx-card>
+            @if($dueTouchpointCount > 0)
+                <x-nx-callout variant="warning" class="mb-2">{{ $dueTouchpointCount }} {{ $dueTouchpointCount === 1 ? 'Touchpoint ist' : 'Touchpoints sind' }} fällig.</x-nx-callout>
+            @endif
+            <x-nx-card flush>
+                @forelse($touchpoints as $tp)
+                    <div wire:key="tp-{{ $tp->id }}" class="group flex items-center gap-3 border-b border-[color:var(--nx-line)] px-4 py-3 last:border-b-0">
+                        <div class="min-w-0 flex-1 text-sm">
+                            <div class="truncate {{ $tp->isDone() ? 'text-[color:var(--nx-muted)] line-through' : 'text-[color:var(--nx-text)]' }}">{{ $tp->title }}</div>
+                            <div class="text-xs {{ $tp->isDue() ? 'text-[color:var(--nx-danger)]' : 'text-[color:var(--nx-muted)]' }}">
+                                {{ $tp->scheduled_on?->format('d.m.Y') }} · {{ \Platform\ClientsForLife\Models\ClientsForLifeTouchpoint::TYPES[$tp->type] ?? $tp->type }}
+                                @if($tp->recurrence_months) · alle {{ $tp->recurrence_months }} Monate @endif
+                                · Verantwortlich: {{ $tp->responsible?->name ?? '–' }}
+                                @if($tp->isDone()) · erledigt {{ $tp->done_at->format('d.m.Y') }} @endif
+                            </div>
+                        </div>
+                        @can('update', $client)
+                            <div class="flex gap-2 opacity-0 group-hover:opacity-100">
+                                @unless($tp->isDone())
+                                    <button type="button" wire:click="completeTouchpoint({{ $tp->id }})" class="text-xs text-[color:var(--nx-muted)] hover:text-[color:var(--nx-text)] underline">Erledigt</button>
+                                @endunless
+                                <button type="button" wire:click="openTouchpoint({{ $tp->id }})" class="text-xs text-[color:var(--nx-muted)] hover:text-[color:var(--nx-text)] underline">Bearbeiten</button>
+                                <button type="button" wire:click="removeTouchpoint({{ $tp->id }})" wire:confirm="Touchpoint entfernen?" class="text-xs text-[color:var(--nx-muted)] hover:text-[color:var(--nx-danger)] underline">Entfernen</button>
+                            </div>
+                        @endcan
+                    </div>
+                @empty
+                    <x-nx-empty icon="heroicon-o-chat-bubble-left-right">Noch keine Touchpoints geplant.</x-nx-empty>
+                @endforelse
+            </x-nx-card>
+            @can('update', $client)
+                <div class="mt-2">
+                    <x-nx-button variant="secondary" size="sm" wire:click="openTouchpoint">Touchpoint hinzufügen</x-nx-button>
+                </div>
+            @endcan
         </x-nx-section>
 
         <x-nx-section icon="heroicon-o-heart" title="Gesundheitscheck" description="Zustand der Kundenbeziehung, regelmäßig bewertet.">
@@ -191,6 +225,36 @@
             <div class="flex justify-end gap-3">
                 <x-nx-button variant="ghost" wire:click="$set('showRelationship', false)">Abbrechen</x-nx-button>
                 <x-nx-button variant="primary" wire:click="saveRelationship">Speichern</x-nx-button>
+            </div>
+        </x-slot>
+    </x-nx-modal>
+    {{-- Touchpoint anlegen/bearbeiten --}}
+    <x-nx-modal wire:model="showTouchpoint" size="md">
+        <x-slot name="header">{{ $editingTouchpointId ? 'Touchpoint bearbeiten' : 'Touchpoint hinzufügen' }}</x-slot>
+        <div class="space-y-4">
+            <div>
+                <label class="mb-1 block text-sm text-[color:var(--nx-text)]">Art</label>
+                <select wire:model="touchpointForm.type" class="w-full rounded border border-[color:var(--nx-line)] bg-transparent px-2 py-1.5 text-sm text-[color:var(--nx-text)]">
+                    @foreach(\Platform\ClientsForLife\Models\ClientsForLifeTouchpoint::TYPES as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach
+                </select>
+            </div>
+            <x-nx-input-text name="touchpointForm.title" label="Titel" wire:model="touchpointForm.title" required />
+            @error('touchpointForm.title')<p class="mt-1 text-xs text-[color:var(--nx-danger)]">{{ $message }}</p>@enderror
+            <x-nx-input-text name="touchpointForm.scheduled_on" type="date" label="Termin" wire:model="touchpointForm.scheduled_on" required />
+            <x-nx-input-text name="touchpointForm.recurrence_months" type="number" label="Wiederholen alle … Monate (Jahresmeeting: 12, leer = einmalig)" wire:model="touchpointForm.recurrence_months" />
+            <div>
+                <label class="mb-1 block text-sm text-[color:var(--nx-text)]">Verantwortlich</label>
+                <select wire:model="touchpointForm.responsible_user_id" class="w-full rounded border border-[color:var(--nx-line)] bg-transparent px-2 py-1.5 text-sm text-[color:var(--nx-text)]">
+                    <option value="">Wie Verantwortlicher der Instanz</option>
+                    @foreach($teamUsers as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach
+                </select>
+            </div>
+            <x-nx-input-textarea name="touchpointForm.notes" label="Notizen" wire:model="touchpointForm.notes" rows="2" />
+        </div>
+        <x-slot name="footer">
+            <div class="flex justify-end gap-3">
+                <x-nx-button variant="ghost" wire:click="$set('showTouchpoint', false)">Abbrechen</x-nx-button>
+                <x-nx-button variant="primary" wire:click="saveTouchpoint">Speichern</x-nx-button>
             </div>
         </x-slot>
     </x-nx-modal>
