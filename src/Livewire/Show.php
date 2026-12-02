@@ -34,6 +34,10 @@ class Show extends Component
     public ?int $editingRelationshipId = null;
     public array $relationshipForm = [];
 
+    public bool $showTouchpoint = false;
+    public ?int $editingTouchpointId = null;
+    public array $touchpointForm = [];
+
     public function mount(ClientsForLife $clientsForLife): void
     {
         Gate::authorize('view', $clientsForLife);
@@ -159,6 +163,71 @@ class Show extends Component
         $service->removeRelationship($service->findRelationship($this->clientsForLife, $id));
     }
 
+    public function openTouchpoint(?int $id = null): void
+    {
+        Gate::authorize('update', $this->clientsForLife);
+        $this->editingTouchpointId = $id;
+        $this->touchpointForm = ['type' => 'other', 'title' => '', 'scheduled_on' => now()->addWeek()->toDateString(), 'recurrence_months' => null, 'responsible_user_id' => null, 'notes' => ''];
+        if ($id) {
+            $t = app(ClientsForLifeService::class)->findTouchpoint($this->clientsForLife, $id);
+            $this->touchpointForm = [
+                'type' => $t->type,
+                'title' => $t->title,
+                'scheduled_on' => $t->scheduled_on?->toDateString(),
+                'recurrence_months' => $t->recurrence_months,
+                'responsible_user_id' => $t->responsible_user_id,
+                'notes' => $t->notes,
+            ];
+        }
+        $this->resetValidation();
+        $this->showTouchpoint = true;
+    }
+
+    public function saveTouchpoint(): void
+    {
+        Gate::authorize('update', $this->clientsForLife);
+
+        $this->validate([
+            'touchpointForm.type' => 'required|string',
+            'touchpointForm.title' => 'required|string|max:255',
+            'touchpointForm.scheduled_on' => 'required|date',
+            'touchpointForm.recurrence_months' => 'nullable|integer|min:1|max:120',
+            'touchpointForm.responsible_user_id' => 'nullable|integer',
+            'touchpointForm.notes' => 'nullable|string',
+        ]);
+
+        $service = app(ClientsForLifeService::class);
+        try {
+            if ($this->editingTouchpointId) {
+                $service->updateTouchpoint($service->findTouchpoint($this->clientsForLife, $this->editingTouchpointId), $this->touchpointForm);
+            } else {
+                $service->addTouchpoint($this->clientsForLife, $this->touchpointForm);
+            }
+        } catch (ClientsForLifeException $e) {
+            $this->addError('touchpointForm.title', $e->getMessage());
+
+            return;
+        }
+
+        $this->showTouchpoint = false;
+    }
+
+    public function completeTouchpoint(int $id): void
+    {
+        Gate::authorize('update', $this->clientsForLife);
+
+        $service = app(ClientsForLifeService::class);
+        $service->completeTouchpoint($service->findTouchpoint($this->clientsForLife, $id));
+    }
+
+    public function removeTouchpoint(int $id): void
+    {
+        Gate::authorize('update', $this->clientsForLife);
+
+        $service = app(ClientsForLifeService::class);
+        $service->removeTouchpoint($service->findTouchpoint($this->clientsForLife, $id));
+    }
+
     public function activate(): void
     {
         Gate::authorize('update', $this->clientsForLife);
@@ -210,6 +279,8 @@ class Show extends Component
             'client' => $client->loadMissing(['owner:id,name', 'responsibleAgent:id,name', 'template:id,name']),
             'nodes' => $nodes,
             'relationships' => app(ClientsForLifeService::class)->listRelationships($client),
+            'touchpoints' => ($touchpoints = app(ClientsForLifeService::class)->listTouchpoints($client)),
+            'dueTouchpointCount' => $touchpoints->filter(fn ($t) => $t->isDue())->count(),
             'teamUsers' => $client->team?->users()->orderBy('name')->get(['users.id', 'users.name']) ?? collect(),
             'linkCandidates' => $this->linkCandidates(),
         ])->layout('platform::layouts.app');

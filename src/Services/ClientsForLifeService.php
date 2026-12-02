@@ -10,6 +10,7 @@ use Platform\ClientsForLife\Exceptions\ClientsForLifeException;
 use Platform\ClientsForLife\Models\ClientsForLife;
 use Platform\ClientsForLife\Models\ClientsForLifeRelationship;
 use Platform\ClientsForLife\Models\ClientsForLifeTemplate;
+use Platform\ClientsForLife\Models\ClientsForLifeTouchpoint;
 use Platform\Core\Models\Team;
 use Platform\Core\Models\User;
 use Platform\Organization\Services\EntityDimensionBridge;
@@ -270,6 +271,148 @@ class ClientsForLifeService
                 }
                 $out[$field] = $user->id;
             }
+        }
+
+        return $out;
+    }
+
+    // ── Touchpoints ──────────────────────────────────────────────
+
+    /**
+     * @param  bool  $onlyDue  nur offene Touchpoints mit Termin heute oder früher
+     * @return Collection<int,ClientsForLifeTouchpoint>
+     */
+    public function listTouchpoints(ClientsForLife $client, bool $onlyDue = false, bool $includeDone = true): Collection
+    {
+        $q = $client->touchpoints()->with('responsible:id,name');
+        if ($onlyDue) {
+            $q->due();
+        } elseif (! $includeDone) {
+            $q->open();
+        }
+
+        return $q->orderBy('scheduled_on')->orderBy('id')->get();
+    }
+
+    public function findTouchpoint(ClientsForLife $client, int $id): ClientsForLifeTouchpoint
+    {
+        return $client->touchpoints()->find($id) ?? throw new ClientsForLifeException('Touchpoint nicht gefunden.', 'NOT_FOUND');
+    }
+
+    /** @param array<string,mixed> $data title + scheduled_on (Pflicht), type, recurrence_months, responsible_user_id (Default: Verantwortlicher der Instanz), notes */
+    public function addTouchpoint(ClientsForLife $client, array $data): ClientsForLifeTouchpoint
+    {
+        $attrs = $this->validatedTouchpoint($data, $client->team_id, true);
+        $attrs['responsible_user_id'] = $attrs['responsible_user_id'] ?? $client->owner_user_id;
+
+        return $client->touchpoints()->create($attrs)->refresh();
+    }
+
+    /** @param array<string,mixed> $data nur gesetzte Schlüssel werden geändert */
+    public function updateTouchpoint(ClientsForLifeTouchpoint $touchpoint, array $data): ClientsForLifeTouchpoint
+    {
+        $touchpoint->fill($this->validatedTouchpoint($data, $touchpoint->client->team_id, false))->save();
+
+        return $touchpoint->refresh();
+    }
+
+    /**
+     * Touchpoint als erledigt markieren. Ist er wiederkehrend (recurrence_months), entsteht der nächste
+     * Termin (Ursprungstermin + Intervall, bis er in der Zukunft liegt) — nur einmal, auch bei Doppelklick.
+     *
+     * @return array{touchpoint: ClientsForLifeTouchpoint, next: ClientsForLifeTouchpoint|null}
+     */
+    public function completeTouchpoint(ClientsForLifeTouchpoint $touchpoint, ?string $notes = null): array
+    {
+        return DB::transaction(function () use ($touchpoint, $notes) {
+            $touchpoint = ClientsForLifeTouchpoint::query()->lockForUpdate()->findOrFail($touchpoint->id);
+            if ($touchpoint->isDone()) {
+                return ['touchpoint' => $touchpoint, 'next' => null];
+            }
+
+            $touchpoint->done_at = now();
+            if ($notes !== null && trim($notes) !== '') {
+                $touchpoint->notes = trim(($touchpoint->notes ? $touchpoint->notes . "\n" : '') . $notes);
+            }
+            $touchpoint->save();
+
+            $next = null;
+            if ($touchpoint->recurrence_months) {
+                $date = $touchpoint->scheduled_on->copy();
+                do {
+                    $date = $date->addMonthsNoOverflow($touchpoint->recurrence_months);
+                } while ($date->lte(today()));
+
+                $next = $touchpoint->client->touchpoints()->create([
+                    'type' => $touchpoint->type,
+                    'title' => $touchpoint->title,
+                    'scheduled_on' => $date,
+                    'recurrence_months' => $touchpoint->recurrence_months,
+                    'responsible_user_id' => $touchpoint->responsible_user_id,
+                ])->refresh();
+            }
+
+            return ['touchpoint' => $touchpoint->refresh(), 'next' => $next];
+        });
+    }
+
+    public function removeTouchpoint(ClientsForLifeTouchpoint $touchpoint): void
+    {
+        $touchpoint->delete();
+    }
+
+    /** @return array<string,mixed> */
+    private function validatedTouchpoint(array $data, int $teamId, bool $creating): array
+    {
+        $out = [];
+        foreach (['type', 'title', 'scheduled_on', 'recurrence_months', 'responsible_user_id', 'notes'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $out[$field] = $data[$field] === '' ? null : $data[$field];
+            }
+        }
+
+        if ($creating || array_key_exists('title', $out)) {
+            $title = trim((string) ($out['title'] ?? ''));
+            if ($title === '') {
+                throw new ClientsForLifeException('title ist erforderlich.');
+            }
+            $out['title'] = $title;
+        }
+
+        if ($creating || array_key_exists('scheduled_on', $out)) {
+            try {
+                $out['scheduled_on'] = \Illuminate\Support\Carbon::parse((string) ($out['scheduled_on'] ?? ''))->toDateString();
+            } catch (\Throwable) {
+                throw new ClientsForLifeException('scheduled_on ist erforderlich (Datum, z. B. 2027-03-15).');
+            }
+        }
+
+        if ($creating || array_key_exists('type', $out)) {
+            $out['type'] = $out['type'] ?? 'other';
+            if (! array_key_exists($out['type'], ClientsForLifeTouchpoint::TYPES)) {
+                throw new ClientsForLifeException('type ungültig. Erlaubt: ' . implode(', ', array_keys(ClientsForLifeTouchpoint::TYPES)) . '.');
+            }
+        }
+
+        // Jahresmeeting ist per Definition jährlich wiederkehrend, solange nichts anderes angegeben ist.
+        if ($creating && $out['type'] === 'annual_meeting' && ! array_key_exists('recurrence_months', $out)) {
+            $out['recurrence_months'] = 12;
+        }
+
+        if (array_key_exists('recurrence_months', $out) && $out['recurrence_months'] !== null) {
+            $months = (int) $out['recurrence_months'];
+            if ($months < 1 || $months > 120) {
+                throw new ClientsForLifeException('recurrence_months muss zwischen 1 und 120 liegen (Jahresmeeting: 12).');
+            }
+            $out['recurrence_months'] = $months;
+        }
+
+        if (! empty($out['responsible_user_id'])) {
+            $user = User::find((int) $out['responsible_user_id']);
+            if (! $user || ! $user->teams()->where('teams.id', $teamId)->exists()) {
+                throw new ClientsForLifeException('responsible_user_id ist kein Mitglied des Teams.');
+            }
+            $out['responsible_user_id'] = $user->id;
         }
 
         return $out;
