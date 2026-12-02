@@ -71,6 +71,7 @@ trait HandlesClientsForLife
             'team_id' => $client->team_id,
             'title' => $client->title,
             'description' => $client->description,
+            'structure' => $client->structure,
             'status' => $client->status?->value,
             'status_label' => $client->status?->label(),
             'template_id' => $client->template_id,
@@ -92,9 +93,23 @@ trait HandlesClientsForLife
             'team_id' => $template->team_id,
             'name' => $template->name,
             'description' => $template->description,
+            'structure' => $template->structure,
             'created_by_user_id' => $template->created_by_user_id,
             'created_at' => $template->created_at?->toIso8601String(),
             'updated_at' => $template->updated_at?->toIso8601String(),
+        ];
+    }
+
+    /** Schema-Property für die Vorlagen-Struktur (POST/PUT templates). */
+    protected function structureSchema(): array
+    {
+        return [
+            'type' => 'object',
+            'description' => 'Struktur der Vorlage: {"sections":[{"key","label","type":"' . implode('|', ClientsForLifeService::SECTION_TYPES)
+                . '","description"?,"fields"?:[{"key","label","type":"' . implode('|', ClientsForLifeService::FIELD_TYPES) . '","options"? (für select)}]}]}. null entfernt die Struktur.',
+            'properties' => [
+                'sections' => ['type' => 'array', 'items' => ['type' => 'object']],
+            ],
         ];
     }
 

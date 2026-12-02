@@ -34,6 +34,7 @@ class ClientsForLife extends Model implements HasDisplayName
         'team_id',
         'title',
         'description',
+        'structure',
         'status',
         'template_id',
         'owner_user_id',
@@ -43,6 +44,7 @@ class ClientsForLife extends Model implements HasDisplayName
 
     protected $casts = [
         'uuid' => 'string',
+        'structure' => 'array',
         'status' => ClientsForLifeStatus::class,
     ];
 

@@ -112,6 +112,8 @@ class ClientsForLifeService
             if (empty($attrs['description']) && $template->description) {
                 $attrs['description'] = $template->description;
             }
+            // Struktur als Momentaufnahme übernehmen (spätere Vorlagen-Änderungen wirken nicht zurück)
+            $attrs['structure'] = $template->structure;
         }
 
         return DB::transaction(function () use ($attrs, $entityId) {
@@ -233,6 +235,7 @@ class ClientsForLifeService
             'team_id' => $team instanceof Team ? $team->id : $team,
             'name' => $name,
             'description' => ($data['description'] ?? '') === '' ? null : ($data['description'] ?? null),
+            'structure' => $this->normalizeStructure($data['structure'] ?? null),
             'created_by_user_id' => $creator->id,
         ])->refresh();
     }
@@ -250,6 +253,9 @@ class ClientsForLifeService
         if (array_key_exists('description', $data)) {
             $template->description = $data['description'] === '' ? null : $data['description'];
         }
+        if (array_key_exists('structure', $data)) {
+            $template->structure = $this->normalizeStructure($data['structure']);
+        }
         $template->save();
 
         return $template->refresh();
@@ -262,6 +268,94 @@ class ClientsForLifeService
     }
 
     // ── intern ───────────────────────────────────────────────────
+
+    public const SECTION_TYPES = ['owner', 'relationship_network', 'touchpoints', 'health_check', 'fields'];
+    public const FIELD_TYPES = ['text', 'longtext', 'number', 'bool', 'date', 'select'];
+
+    /**
+     * Prüft die Struktur einer Vorlage: {"sections":[{key,label,type,description?,fields?:[{key,label,type,options?}]}]}.
+     * null/[] leert die Struktur. Wirft bei Fehlern eine ClientsForLifeException mit Pfad + Schema-Hinweis.
+     *
+     * @return array{sections: array<int,array<string,mixed>>}|null
+     */
+    public function normalizeStructure(mixed $structure): ?array
+    {
+        if ($structure === null || $structure === '' || $structure === []) {
+            return null;
+        }
+        if (is_string($structure)) {
+            $structure = json_decode($structure, true);
+        }
+        $hint = ' Erwartet: {"sections":[{"key":"kontakt","label":"Kontakt","type":"' . implode('|', self::SECTION_TYPES)
+            . '","fields":[{"key":"x","label":"X","type":"' . implode('|', self::FIELD_TYPES) . '"}]}]}';
+        if (! is_array($structure) || ! isset($structure['sections']) || ! is_array($structure['sections'])) {
+            throw new ClientsForLifeException('structure muss ein Objekt mit "sections" (Array) sein.' . $hint);
+        }
+
+        $sections = [];
+        $sectionKeys = [];
+        foreach (array_values($structure['sections']) as $i => $section) {
+            $at = "sections[{$i}]";
+            if (! is_array($section)) {
+                throw new ClientsForLifeException("{$at} muss ein Objekt sein." . $hint);
+            }
+            $key = trim((string) ($section['key'] ?? ''));
+            $label = trim((string) ($section['label'] ?? ''));
+            $type = (string) ($section['type'] ?? 'fields');
+            if ($key === '' || $label === '') {
+                throw new ClientsForLifeException("{$at}: key und label sind erforderlich." . $hint);
+            }
+            if (! in_array($type, self::SECTION_TYPES, true)) {
+                throw new ClientsForLifeException("{$at}.type '{$type}' ungültig; erlaubt: " . implode(', ', self::SECTION_TYPES) . '.');
+            }
+            if (in_array($key, $sectionKeys, true)) {
+                throw new ClientsForLifeException("{$at}.key '{$key}' ist doppelt.");
+            }
+            $sectionKeys[] = $key;
+
+            $fields = [];
+            $fieldKeys = [];
+            foreach (array_values((array) ($section['fields'] ?? [])) as $j => $field) {
+                $fat = "{$at}.fields[{$j}]";
+                if (! is_array($field)) {
+                    throw new ClientsForLifeException("{$fat} muss ein Objekt sein." . $hint);
+                }
+                $fkey = trim((string) ($field['key'] ?? ''));
+                $flabel = trim((string) ($field['label'] ?? ''));
+                $ftype = (string) ($field['type'] ?? 'text');
+                if ($fkey === '' || $flabel === '') {
+                    throw new ClientsForLifeException("{$fat}: key und label sind erforderlich." . $hint);
+                }
+                if (! in_array($ftype, self::FIELD_TYPES, true)) {
+                    throw new ClientsForLifeException("{$fat}.type '{$ftype}' ungültig; erlaubt: " . implode(', ', self::FIELD_TYPES) . '.');
+                }
+                if (in_array($fkey, $fieldKeys, true)) {
+                    throw new ClientsForLifeException("{$fat}.key '{$fkey}' ist doppelt.");
+                }
+                $fieldKeys[] = $fkey;
+                $out = ['key' => $fkey, 'label' => $flabel, 'type' => $ftype];
+                if ($ftype === 'select') {
+                    $options = array_values(array_filter(array_map('strval', (array) ($field['options'] ?? []))));
+                    if ($options === []) {
+                        throw new ClientsForLifeException("{$fat}: select braucht options (nicht leeres Array).");
+                    }
+                    $out['options'] = $options;
+                }
+                $fields[] = $out;
+            }
+
+            $row = ['key' => $key, 'label' => $label, 'type' => $type];
+            if (! empty($section['description'])) {
+                $row['description'] = (string) $section['description'];
+            }
+            if ($fields !== []) {
+                $row['fields'] = $fields;
+            }
+            $sections[] = $row;
+        }
+
+        return ['sections' => $sections];
+    }
 
     /** @return int[] Instanz-IDs, die am Knoten hängen */
     private function clientIdsAtNode(int $entityId): array

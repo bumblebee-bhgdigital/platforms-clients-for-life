@@ -22,7 +22,7 @@ class UpdateClientsForLifeTemplateTool implements ToolContract, ToolMetadataCont
 
     public function getDescription(): string
     {
-        return 'PUT /clients-for-life/templates/{id} - Ändert eine Vorlage (name, description). Pflicht: id. Bereits erzeugte Instanzen bleiben unverändert.';
+        return 'PUT /clients-for-life/templates/{id} - Ändert eine Vorlage (name, description, structure). Pflicht: id. Bereits erzeugte Instanzen bleiben unverändert.';
     }
 
     public function getSchema(): array
@@ -33,6 +33,7 @@ class UpdateClientsForLifeTemplateTool implements ToolContract, ToolMetadataCont
                 'id' => ['type' => 'integer', 'description' => 'ID der Vorlage (ERFORDERLICH).'],
                 'name' => ['type' => 'string', 'description' => 'Neuer Name.'],
                 'description' => ['type' => 'string', 'description' => 'Neue Beschreibung.'],
+                'structure' => $this->structureSchema(),
                 'team_id' => ['type' => 'integer', 'description' => 'Optional: Team-ID (Default: aktuelles Team).'],
             ],
             'required' => ['id'],
@@ -54,7 +55,7 @@ class UpdateClientsForLifeTemplateTool implements ToolContract, ToolMetadataCont
                 return $denied;
             }
 
-            $template = app(ClientsForLifeService::class)->updateTemplate($template, array_intersect_key($arguments, array_flip(['name', 'description'])));
+            $template = app(ClientsForLifeService::class)->updateTemplate($template, array_intersect_key($arguments, array_flip(['name', 'description', 'structure'])));
 
             return ToolResult::success([
                 'template' => $this->templateToArray($template),
