@@ -60,35 +60,7 @@
                     @empty
                         <span class="text-[color:var(--nx-muted)]">Nicht verknüpft</span>
                     @endforelse
-
-                    @can('update', $client)
-                        <button type="button" wire:click="startLinking({{ $client->id }})" class="text-xs text-[color:var(--nx-muted)] hover:text-[color:var(--nx-text)] underline">
-                            {{ $nodes->isEmpty() ? 'Mit Knoten verknüpfen' : 'Umhängen' }}
-                        </button>
-                        @if($nodes->isNotEmpty())
-                            <button type="button" wire:click="unlinkClient({{ $client->id }})" wire:confirm="Verknüpfung mit dem Knoten lösen?" class="text-xs text-[color:var(--nx-muted)] hover:text-[color:var(--nx-danger)] underline">Lösen</button>
-                        @endif
-                    @endcan
                 </div>
-
-                @if($linkingClientId === $client->id)
-                    <div class="mt-2 rounded-md border border-[color:var(--nx-line)] p-2">
-                        <div class="flex items-center gap-2 mb-1">
-                            <input type="text" wire:model.live.debounce.300ms="linkSearch" placeholder="Knoten suchen …"
-                                   class="w-full rounded border border-[color:var(--nx-line)] bg-transparent px-2 py-1 text-sm text-[color:var(--nx-text)]" />
-                            <x-nx-button variant="ghost" size="sm" wire:click="cancelLinking">Abbrechen</x-nx-button>
-                        </div>
-                        @forelse($linkCandidates as $candidate)
-                            <button type="button" wire:key="cand-{{ $candidate['id'] }}" wire:click="linkTo({{ $candidate['id'] }})"
-                                    class="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm hover:bg-[color:var(--nx-hover)]">
-                                <span class="truncate">{{ $candidate['name'] }}</span>
-                                @if($candidate['type'])<span class="ml-auto text-xs text-[color:var(--nx-muted)]">{{ $candidate['type'] }}</span>@endif
-                            </button>
-                        @empty
-                            <div class="px-2 py-1 text-sm text-[color:var(--nx-muted)]">Keine passenden Knoten (Schreibrecht erforderlich).</div>
-                        @endforelse
-                    </div>
-                @endif
             </x-nx-property-row>
             <x-nx-property-row icon="heroicon-o-document-duplicate" label="Vorlage">{{ $client->template?->name ?? '–' }}</x-nx-property-row>
             <x-nx-property-row icon="heroicon-o-user" label="Verantwortlich">{{ $client->owner?->name ?? '–' }}</x-nx-property-row>

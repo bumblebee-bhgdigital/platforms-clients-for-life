@@ -1,5 +1,5 @@
 {{-- Rekursiver Knoten (Entity) mit seinen Instanzen für den Sidebar-Baum --}}
-@props(['node', 'typeIcon' => null, 'depth' => 0, 'linkingClientId' => null, 'linkCandidates' => []])
+@props(['node', 'typeIcon' => null, 'depth' => 0])
 
 <div wire:key="cfl-entity-{{ $node['entity_id'] }}"
      x-data="{ open: localStorage.getItem('clients-for-life.entity.' + {{ $node['entity_id'] }}) !== 'false' }"
@@ -16,7 +16,7 @@
 
     <div x-show="open" x-collapse class="flex flex-col ml-3 border-l border-[var(--nx-line)]">
         @foreach($node['clients'] as $client)
-            @include('clients-for-life::livewire.partials.sidebar-client-row', ['client' => $client, 'linked' => true, 'linkingClientId' => $linkingClientId, 'linkCandidates' => $linkCandidates])
+            @include('clients-for-life::livewire.partials.sidebar-client-row', ['client' => $client, 'linked' => true])
         @endforeach
 
         @foreach($node['children_by_type'] as $typeGroup)
@@ -29,8 +29,6 @@
                         'node' => $child,
                         'typeIcon' => $typeGroup['type_icon'] ?? $typeIcon,
                         'depth' => $depth + 1,
-                        'linkingClientId' => $linkingClientId,
-                        'linkCandidates' => $linkCandidates,
                     ])
                 @endforeach
             </div>

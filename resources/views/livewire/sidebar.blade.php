@@ -25,8 +25,6 @@
                     @include('clients-for-life::livewire.partials.sidebar-entity-node', [
                         'node' => $entityNode,
                         'typeIcon' => $typeGroup['type_icon'] ?? null,
-                        'linkingClientId' => $linkingClientId,
-                        'linkCandidates' => $linkCandidates,
                     ])
                 @endforeach
             </x-ui-sidebar-list>
@@ -36,7 +34,7 @@
         @if($unlinkedClients->isNotEmpty())
             <x-ui-sidebar-list label="Unverknüpft">
                 @foreach($unlinkedClients as $client)
-                    @include('clients-for-life::livewire.partials.sidebar-client-row', ['client' => $client, 'linked' => false, 'linkingClientId' => $linkingClientId, 'linkCandidates' => $linkCandidates])
+                    @include('clients-for-life::livewire.partials.sidebar-client-row', ['client' => $client, 'linked' => false])
                 @endforeach
             </x-ui-sidebar-list>
         @endif

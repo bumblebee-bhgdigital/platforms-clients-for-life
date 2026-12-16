@@ -82,7 +82,6 @@ class Dashboard extends Component
                 Auth::user(),
                 Auth::user()->currentTeam,
                 ['title' => $this->form['title'], 'description' => $this->form['description']],
-                null,
                 $templateId,
             );
         } catch (ClientsForLifeException $e) {

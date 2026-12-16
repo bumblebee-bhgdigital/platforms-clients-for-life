@@ -38,20 +38,6 @@ trait HandlesClientsForLife
         return ['team' => $team, 'error' => null];
     }
 
-    /**
-     * Darf der User an diesen Knoten verknüpfen? Gleiche Regel wie die Terminal-App "Verknüpfungen":
-     * Entity muss im Schreib-Reichweitenbereich des Users liegen (Core-Graph, kein eigenes Rollensystem).
-     */
-    protected function canWriteEntity(ToolContext $context, int $entityId): bool
-    {
-        if (! class_exists(\Platform\Organization\Authz\DimensionLinkAuthorizer::class)) {
-            return false;
-        }
-
-        return in_array($entityId, (new \Platform\Organization\Authz\DimensionLinkAuthorizer())->writableEntityIds($context->user), true)
-            && OrganizationEntity::whereKey($entityId)->exists();
-    }
-
     protected function authorizeModel(ToolContext $context, string $ability, ClientsForLife|ClientsForLifeTemplate $model): ?ToolResult
     {
         return Gate::forUser($context->user)->allows($ability, $model)
