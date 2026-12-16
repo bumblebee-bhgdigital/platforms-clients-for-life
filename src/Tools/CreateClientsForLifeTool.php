@@ -24,7 +24,7 @@ class CreateClientsForLifeTool implements ToolContract, ToolMetadataContract
     public function getDescription(): string
     {
         return 'POST /clients-for-life - Legt eine Clients-for-Life-Instanz (Kundenbeziehung) an, Status standardmäßig active. Pflicht: title. '
-            . 'Optional template_id: Instanz entsteht aus dieser Vorlage. Optional entity_id: hängt die Instanz direkt an einen Kunden-Knoten.';
+            . 'Optional template_id: Instanz entsteht aus dieser Vorlage. Knoten-Verknüpfung über organization.dimension_links.POST (context_type clients_for_life).';
     }
 
     public function getSchema(): array
@@ -33,7 +33,6 @@ class CreateClientsForLifeTool implements ToolContract, ToolMetadataContract
             'type' => 'object',
             'properties' => array_merge($this->clientFieldSchema(), [
                 'team_id' => ['type' => 'integer', 'description' => 'Optional: Team-ID (Default: aktuelles Team).'],
-                'entity_id' => ['type' => 'integer', 'description' => 'Optional: Kunden-Knoten (Organisations-Entity). Nutze "organization.entities.GET".'],
                 'template_id' => ['type' => 'integer', 'description' => 'Optional: Vorlage (clients-for-life.templates.GET).'],
                 'status' => ['type' => 'string', 'enum' => ['draft', 'active'], 'description' => 'Optional: draft oder active (Default).'],
             ]),
@@ -52,14 +51,9 @@ class CreateClientsForLifeTool implements ToolContract, ToolMetadataContract
                 return ToolResult::error('ACCESS_DENIED', 'Du darfst keine Clients-for-Life-Instanzen anlegen.');
             }
 
-            $entityId = ! empty($arguments['entity_id']) ? (int) $arguments['entity_id'] : null;
-            if ($entityId && ! $this->canWriteEntity($context, $entityId)) {
-                return ToolResult::error('ACCESS_DENIED', "Kein Schreibrecht auf Knoten {$entityId} (oder Knoten existiert nicht).");
-            }
-
             $templateId = ! empty($arguments['template_id']) ? (int) $arguments['template_id'] : null;
 
-            $client = app(ClientsForLifeService::class)->create($context->user, $team, $arguments, $entityId, $templateId);
+            $client = app(ClientsForLifeService::class)->create($context->user, $team, $arguments, $templateId);
 
             return ToolResult::success([
                 'client' => $this->clientToArray($client),

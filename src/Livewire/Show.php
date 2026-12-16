@@ -14,7 +14,6 @@ use Livewire\Attributes\On;
 use Livewire\Component;
 use Platform\ClientsForLife\Enums\ClientsForLifeStatus;
 use Platform\ClientsForLife\Exceptions\ClientsForLifeException;
-use Platform\ClientsForLife\Livewire\Concerns\LinksClientsToNodes;
 use Platform\ClientsForLife\Models\ClientsForLife;
 use Platform\ClientsForLife\Models\ClientsForLifeRelationship;
 use Platform\ClientsForLife\Services\ClientsForLifeService;
@@ -23,7 +22,7 @@ use Platform\Organization\Models\OrganizationEntity;
 
 class Show extends Component
 {
-    use HasPageContext, LinksClientsToNodes;
+    use HasPageContext;
 
     public ClientsForLife $clientsForLife;
 
@@ -300,13 +299,6 @@ class Show extends Component
         return $this->redirect(route('clients-for-life.dashboard'), navigate: true);
     }
 
-    protected function afterLinkChange(): void
-    {
-        $this->cancelLinking();
-        $this->clientsForLife->refresh();
-        $this->dispatch('updateSidebar');
-    }
-
     public function render()
     {
         $client = $this->clientsForLife;
@@ -322,7 +314,6 @@ class Show extends Component
             'dueTouchpointCount' => $touchpoints->filter(fn ($t) => $t->isDue())->count(),
             'healthChecks' => app(ClientsForLifeService::class)->listHealthChecks($client),
             'teamUsers' => $client->team?->users()->orderBy('name')->get(['users.id', 'users.name']) ?? collect(),
-            'linkCandidates' => $this->linkCandidates(),
         ])->layout('platform::layouts.app');
     }
 }

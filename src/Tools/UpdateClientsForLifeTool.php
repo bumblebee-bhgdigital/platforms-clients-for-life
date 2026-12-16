@@ -25,7 +25,7 @@ class UpdateClientsForLifeTool implements ToolContract, ToolMetadataContract
     {
         return 'PUT /clients-for-life/{id} - Ändert eine Clients-for-Life-Instanz. Pflicht: id. '
             . 'Felder: title, description, owner_user_id, responsible_agent_user_id. status=active (re)aktiviert, status=archived archiviert. '
-            . 'Knoten: entity_id hängt die Instanz (um) an einen Kunden-Knoten, unlink=true löst die Verknüpfung (Instanz wird unverknüpft).';
+            . 'Knoten-Verknüpfung nicht hier, sondern über organization.dimension_links.POST (context_type clients_for_life).';
     }
 
     public function getSchema(): array
@@ -36,8 +36,6 @@ class UpdateClientsForLifeTool implements ToolContract, ToolMetadataContract
                 'id' => ['type' => 'integer', 'description' => 'ID der Instanz (ERFORDERLICH).'],
                 'team_id' => ['type' => 'integer', 'description' => 'Optional: Team-ID (Default: aktuelles Team).'],
                 'status' => ['type' => 'string', 'enum' => ['active', 'archived'], 'description' => 'Optional: active = (re)aktivieren, archived = archivieren.'],
-                'entity_id' => ['type' => 'integer', 'description' => 'Optional: Instanz an diesen Kunden-Knoten umhängen (ersetzt bisherige Knoten).'],
-                'unlink' => ['type' => 'boolean', 'description' => 'Optional: Knoten-Verknüpfung(en) lösen.'],
             ]),
             'required' => ['id'],
         ];
@@ -70,22 +68,11 @@ class UpdateClientsForLifeTool implements ToolContract, ToolMetadataContract
                 }
             }
 
-            $entityId = ! empty($arguments['entity_id']) ? (int) $arguments['entity_id'] : null;
-            if ($entityId && ! $this->canWriteEntity($context, $entityId)) {
-                return ToolResult::error('ACCESS_DENIED', "Kein Schreibrecht auf Knoten {$entityId} (oder Knoten existiert nicht).");
-            }
-
             $service = app(ClientsForLifeService::class);
 
             $fields = array_intersect_key($arguments, array_flip(['title', 'description', 'owner_user_id', 'responsible_agent_user_id']));
             if ($fields !== []) {
                 $client = $service->update($client, $fields);
-            }
-            if (! empty($arguments['unlink'])) {
-                $service->unlink($client);
-            }
-            if ($entityId) {
-                $service->relink($client, $entityId);
             }
             if ($status === ClientsForLifeStatus::ACTIVE) {
                 $service->activate($client);
@@ -108,6 +95,6 @@ class UpdateClientsForLifeTool implements ToolContract, ToolMetadataContract
 
     public function getMetadata(): array
     {
-        return $this->toolMetadata('action', ['update', 'archive', 'link'], false, 'write', true);
+        return $this->toolMetadata('action', ['update', 'archive'], false, 'write', true);
     }
 }

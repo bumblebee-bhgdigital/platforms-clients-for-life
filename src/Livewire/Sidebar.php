@@ -3,14 +3,13 @@
 /**
  * Modul-Sidebar: Clients for Life nach Knoten (Organisations-Entity) gruppiert,
  * nicht verknüpfte Instanzen separat. Aufbau 1:1 wie die Planner-Sidebar (Entity-Baum
- * über EntityDimensionBridge + EntityAncestorService), zusätzlich mit Verknüpfen/Umhängen/Lösen.
+ * über EntityDimensionBridge + EntityAncestorService).
  */
 
 namespace Platform\ClientsForLife\Livewire;
 
 use Livewire\Attributes\On;
 use Livewire\Component;
-use Platform\ClientsForLife\Livewire\Concerns\LinksClientsToNodes;
 use Platform\ClientsForLife\Livewire\Concerns\ResolvesTeamFamily;
 use Platform\ClientsForLife\Models\ClientsForLife;
 use Platform\Organization\Models\OrganizationEntity;
@@ -19,7 +18,7 @@ use Platform\Organization\Services\EntityDimensionBridge;
 
 class Sidebar extends Component
 {
-    use ResolvesTeamFamily, LinksClientsToNodes;
+    use ResolvesTeamFamily;
 
     /** Sidebar neu rendern, wenn irgendwo eine Instanz verknüpft/gelöst/angelegt wurde. */
     #[On('updateSidebar')]
@@ -35,7 +34,6 @@ class Sidebar extends Component
         $empty = [
             'entityTypeGroups' => collect(),
             'unlinkedClients' => collect(),
-            'linkCandidates' => [],
             'linkedClientIds' => [],
         ];
 
@@ -152,7 +150,6 @@ class Sidebar extends Component
         return view('clients-for-life::livewire.sidebar', [
             'entityTypeGroups' => $entityTypeGroups,
             'unlinkedClients' => $clients->reject(fn ($b) => in_array($b->id, $linkedClientIds, true))->values(),
-            'linkCandidates' => $this->linkCandidates(),
             'linkedClientIds' => $linkedClientIds,
         ]);
     }

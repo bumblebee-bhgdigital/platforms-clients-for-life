@@ -26,7 +26,7 @@ Alle Tools laufen über `tool_registry.SEARCH(name_glob="clients-for-life.*")`; 
 
 Typischer Ablauf für Agenten:
 
-1. `clients.POST` (title, optional template_id und entity_id) legt die Beziehung an.
+1. `clients.POST` (title, optional template_id) legt die Beziehung an; an den Kunden-Knoten gehängt wird sie über `organization.dimension_links.POST` (context_type `clients_for_life`).
 2. `relationships.POST` trägt ein, wer bei uns und beim Kunden zuständig ist.
 3. `touchpoints.POST` mit `type=annual_meeting` plant das Jahresmeeting; `touchpoints.GET only_due=true` zeigt Fälliges, `touchpoints.COMPLETE` schließt ab und legt den nächsten Termin an.
 4. `health_checks.POST` (result ok|attention plus mindestens eine der vier Fragen); bei `attention` liefert die Antwort `measure_task_id`.

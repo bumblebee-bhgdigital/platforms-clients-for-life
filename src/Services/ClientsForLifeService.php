@@ -82,10 +82,9 @@ class ClientsForLifeService
 
     /**
      * @param array<string,mixed> $data title (Pflicht, Default: Name des Kunden-Knotens ist Sache des Aufrufers) + Felder aus self::FIELDS, optional status (draft|active)
-     * @param int|null $entityId optionaler Kunden-Knoten, an den die Instanz gleich gehängt wird
      * @param int|null $templateId optionale Vorlage; die Instanz entsteht daraus (Beschreibung wird übernommen, wenn keine angegeben)
      */
-    public function create(User $creator, Team|int $team, array $data, ?int $entityId = null, ?int $templateId = null): ClientsForLife
+    public function create(User $creator, Team|int $team, array $data, ?int $templateId = null): ClientsForLife
     {
         $teamId = $team instanceof Team ? $team->id : $team;
         $title = trim((string) ($data['title'] ?? ''));
@@ -119,15 +118,7 @@ class ClientsForLifeService
             $attrs['structure'] = $template->structure;
         }
 
-        return DB::transaction(function () use ($attrs, $entityId) {
-            $client = ClientsForLife::create($attrs);
-
-            if ($entityId) {
-                $this->link($client, $entityId);
-            }
-
-            return $client->refresh();
-        });
+        return ClientsForLife::create($attrs)->refresh();
     }
 
     /** @param array<string,mixed> $data nur gesetzte Schlüssel werden geändert (null leert, wo erlaubt) */
@@ -174,38 +165,6 @@ class ClientsForLifeService
     public function delete(ClientsForLife $client): void
     {
         $client->delete();
-    }
-
-    // ── Knoten-Verknüpfung (Dimension Bridge) ────────────────────
-
-    /** Instanz an einen Kunden-Knoten hängen (zusätzlich zu bestehenden Knoten). */
-    public function link(ClientsForLife $client, int $entityId): void
-    {
-        // Das Event LINKED kommt aus dem DimensionLink-Hook (ServiceProvider), damit auch externe Pfade
-        // (organization.entity.link.POST, Terminal-App "Verknüpfungen") es auslösen.
-        EntityDimensionBridge::createLink($entityId, ClientsForLife::MORPH_ALIAS, $client->id, ['team_id' => $client->team_id]);
-        EntityDimensionBridge::flush();
-    }
-
-    /** Verknüpfung zu einem Knoten lösen; ohne $entityId alle Knoten (Instanz wird "unverknüpft"). */
-    public function unlink(ClientsForLife $client, ?int $entityId = null): void
-    {
-        $nodes = $entityId ? [$entityId] : $this->nodeIds($client);
-        foreach ($nodes as $id) {
-            EntityDimensionBridge::deleteLink($id, ClientsForLife::MORPH_ALIAS, $client->id);
-        }
-        EntityDimensionBridge::flush();
-    }
-
-    /** Umhängen: ersetzt alle bisherigen Knoten durch $newEntityId (wie ProjectsCleanup im Planner). */
-    public function relink(ClientsForLife $client, int $newEntityId): void
-    {
-        $previous = $this->nodeIds($client)[0] ?? null;
-
-        EntityDimensionBridge::replaceLinks(ClientsForLife::MORPH_ALIAS, $client->id, $newEntityId, ['team_id' => $client->team_id]);
-        EntityDimensionBridge::flush();
-
-        ClientsForLifeLinkChanged::dispatch($client, ClientsForLifeLinkChanged::RELINKED, $newEntityId, $previous);
     }
 
     // ── Beziehungsnetz ───────────────────────────────────────────
